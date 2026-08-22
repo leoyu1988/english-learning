@@ -1,6 +1,7 @@
 import { useState } from "react";
 
 import { CorrectionPage } from "./features/correction/CorrectionPage";
+import { ReviewPage } from "./features/review/ReviewPage";
 import { TranslationPage } from "./features/translation/TranslationPage";
 
 type Page = "translation" | "review" | "correction" | "wordbook";
@@ -44,7 +45,8 @@ export function App() {
       <main className="page-content">
         {page === "translation" ? <TranslationPage /> : null}
         {page === "correction" ? <CorrectionPage /> : null}
-        {page === "review" || page === "wordbook" ? (
+        {page === "review" ? <ReviewPage /> : null}
+        {page === "wordbook" ? (
           <>
             <h2>{headings[page]}</h2>
             <p>这个功能正在准备中。</p>
