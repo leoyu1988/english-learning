@@ -1,7 +1,14 @@
+import asyncio
+
 from fastapi import FastAPI
 
 from english_learning.api_errors import install_error_handlers
+from english_learning.llm.client import StructuredModelClient
 from english_learning.settings import Settings
+from english_learning.storage.repository import LocalRepository
+from english_learning.translation.router import build_translation_router
+from english_learning.translation.service import TranslationService
+from english_learning.vocabulary.service import VocabularyService
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -10,6 +17,24 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app = FastAPI(title="英语学习助手")
     app.state.settings = resolved
     install_error_handlers(app)
+
+    repository = LocalRepository(resolved.data_dir)
+    write_lock = asyncio.Lock()
+    vocabulary = VocabularyService()
+    model = StructuredModelClient(resolved)
+    translation = TranslationService(
+        model=model,
+        repository=repository,
+        vocabulary=vocabulary,
+        model_name=resolved.model_name,
+        write_lock=write_lock,
+    )
+    app.state.repository = repository
+    app.state.write_lock = write_lock
+    app.state.vocabulary = vocabulary
+    app.state.model = model
+    app.state.translation = translation
+    app.include_router(build_translation_router(translation))
 
     @app.get("/api/health")
     def health() -> dict[str, str | bool]:
