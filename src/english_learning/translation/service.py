@@ -1,5 +1,4 @@
 import asyncio
-import re
 from collections.abc import Callable
 from datetime import datetime
 from uuid import uuid4
@@ -8,6 +7,7 @@ from english_learning.api_errors import AppError
 from english_learning.domain.models import (
     EntrySource,
     TranslationModelOutput,
+    TranslationPair,
     TranslationRecord,
 )
 from english_learning.llm.prompts import (
@@ -17,43 +17,29 @@ from english_learning.llm.prompts import (
 from english_learning.reports.markdown import render_translation
 
 
-_SPEAKER_MARKER = re.compile(
-    r"(?:^|(?<=[。！？!?；;]))[ \t]*"
-    r"(?P<speaker>[^:：。！？!?；;\n]+?)[ \t]*[:：][ \t]*(?=\S)"
-)
+def _skip_layout_whitespace(text: str, position: int) -> int:
+    while position < len(text) and text[position].isspace():
+        position += 1
+    return position
 
 
-def _parse_line_turns(line: str) -> list[tuple[str | None, str]]:
-    """Split labels only at line starts or after explicit turn-ending punctuation.
-
-    Adjacent labels without an ending mark stay in one turn. Speaker-like text followed
-    by a colon at an accepted boundary is intentionally treated as a label rather than
-    linguistically disambiguated.
-    """
-    markers = list(_SPEAKER_MARKER.finditer(line))
-    if not markers:
-        return [(None, line)]
-
-    turns: list[tuple[str | None, str]] = []
-    prefix = line[: markers[0].start()].strip()
-    if prefix:
-        turns.append((None, prefix))
-    for index, marker in enumerate(markers):
-        end = markers[index + 1].start() if index + 1 < len(markers) else len(line)
-        turns.append(
-            (marker.group("speaker").strip(), line[marker.end() : end].strip())
-        )
-    return turns
-
-
-def _parse_source_turns(dialogue: str) -> list[tuple[str | None, str]]:
-    turns: list[tuple[str | None, str]] = []
-    for raw_line in dialogue.splitlines():
-        line = raw_line.strip()
-        if not line:
-            continue
-        turns.extend(_parse_line_turns(line))
-    return turns
+def _preserves_source(dialogue: str, pairs: list[TranslationPair]) -> bool:
+    """Match returned turns sequentially without guessing speaker markers in prose."""
+    position = _skip_layout_whitespace(dialogue, 0)
+    for pair in pairs:
+        if pair.speaker:
+            if not dialogue.startswith(pair.speaker, position):
+                return False
+            position += len(pair.speaker)
+            position = _skip_layout_whitespace(dialogue, position)
+            if position >= len(dialogue) or dialogue[position] not in {":", "："}:
+                return False
+            position = _skip_layout_whitespace(dialogue, position + 1)
+        if not dialogue.startswith(pair.chinese, position):
+            return False
+        position += len(pair.chinese)
+        position = _skip_layout_whitespace(dialogue, position)
+    return position == len(dialogue)
 
 
 class TranslationService:
@@ -83,9 +69,7 @@ class TranslationService:
             TranslationModelOutput,
         )
 
-        source_turns = _parse_source_turns(dialogue)
-        model_turns = [(pair.speaker, pair.chinese) for pair in output.pairs]
-        if model_turns != source_turns:
+        if not _preserves_source(dialogue, output.pairs):
             raise AppError(
                 "model_invalid_translation",
                 "模型没有保持中文原句和顺序，请重试。",

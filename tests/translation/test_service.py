@@ -194,6 +194,40 @@ async def test_translation_accepts_two_speaker_turns_on_one_line(tmp_path):
 
 
 @pytest.mark.asyncio
+async def test_translation_accepts_complete_turn_with_internal_discourse_colon(
+    tmp_path,
+):
+    repository = LocalRepository(tmp_path)
+    service = TranslationService(
+        model=PairModel(
+            [
+                pair(
+                    "小王",
+                    "我说完了。总结一下：明天见。",
+                    "I am done. To sum up: see you tomorrow.",
+                )
+            ]
+        ),
+        repository=repository,
+        vocabulary=VocabularyService(),
+        model_name="demo-model",
+        id_factory=lambda: "discourse-colon",
+    )
+
+    record = await service.translate(
+        "小王：我说完了。总结一下：明天见。",
+        datetime(2026, 8, 22, 10, 0, tzinfo=timezone.utc),
+    )
+
+    assert [(item.speaker, item.chinese) for item in record.pairs] == [
+        ("小王", "我说完了。总结一下：明天见。")
+    ]
+    assert (
+        tmp_path / "translations" / "20260822T100000-discourse-colon.md"
+    ).exists()
+
+
+@pytest.mark.asyncio
 async def test_translation_accepts_mixed_newline_and_single_line_turns(tmp_path):
     repository = LocalRepository(tmp_path)
     service = TranslationService(
