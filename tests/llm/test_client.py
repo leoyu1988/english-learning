@@ -81,6 +81,46 @@ async def test_authentication_error_never_contains_api_key(tmp_path):
     assert "top-secret" not in captured.value.message
 
 
+def exception_chain(exception: BaseException):
+    current: BaseException | None = exception
+    while current is not None:
+        yield current
+        current = current.__cause__ or current.__context__
+
+
+@pytest.mark.asyncio
+async def test_invalid_response_does_not_retain_raw_content_in_error_chain(tmp_path):
+    raw_contents = ("first-upstream-secret", "second-upstream-secret")
+    responses = iter(raw_contents)
+
+    async def handler(_request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json={"choices": [{"message": {"content": next(responses)}}]})
+
+    http_client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    client = StructuredModelClient(settings(tmp_path), http_client)
+
+    with pytest.raises(AppError) as captured:
+        await client.complete("system", "user", Answer)
+
+    assert captured.value.code == "model_invalid_response"
+    assert list(exception_chain(captured.value)) == [captured.value]
+    assert all(raw not in str(captured.value) for raw in raw_contents)
+
+
+@pytest.mark.asyncio
+async def test_non_string_response_content_is_an_invalid_response(tmp_path):
+    async def handler(_request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json={"choices": [{"message": {"content": None}}]})
+
+    http_client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    client = StructuredModelClient(settings(tmp_path), http_client)
+
+    with pytest.raises(AppError) as captured:
+        await client.complete("system", "user", Answer)
+
+    assert captured.value.code == "model_invalid_response"
+
+
 @pytest.mark.asyncio
 async def test_aclose_keeps_an_injected_http_client_open(tmp_path):
     http_client = httpx.AsyncClient(transport=httpx.MockTransport(lambda _request: httpx.Response(200)))

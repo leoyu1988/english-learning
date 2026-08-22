@@ -35,18 +35,21 @@ class StructuredModelClient:
         try:
             return self._parse(first, response_type)
         except (json.JSONDecodeError, ValidationError):
-            repair_messages = messages + [
-                {"role": "assistant", "content": first},
-                {
-                    "role": "user",
-                    "content": "仅返回符合所给 JSON 结构的对象，不要使用 Markdown 代码块，也不要补充解释。",
-                },
-            ]
-            repaired = await self._request(repair_messages)
-            try:
-                return self._parse(repaired, response_type)
-            except (json.JSONDecodeError, ValidationError) as exc:
-                raise AppError("model_invalid_response", "模型返回的数据格式无效，请重试。", 502) from exc
+            pass
+
+        repair_messages = messages + [
+            {"role": "assistant", "content": first},
+            {
+                "role": "user",
+                "content": "仅返回符合所给 JSON 结构的对象，不要使用 Markdown 代码块，也不要补充解释。",
+            },
+        ]
+        repaired = await self._request(repair_messages)
+        try:
+            return self._parse(repaired, response_type)
+        except (json.JSONDecodeError, ValidationError):
+            pass
+        raise AppError("model_invalid_response", "模型返回的数据格式无效，请重试。", 502)
 
     async def _request(self, messages: list[dict[str, str]]) -> str:
         try:
@@ -67,9 +70,12 @@ class StructuredModelClient:
         if response.is_error:
             raise AppError("model_unavailable", "模型服务暂时不可用。", 502)
         try:
-            return response.json()["choices"][0]["message"]["content"]
-        except (KeyError, IndexError, TypeError, ValueError) as exc:
-            raise AppError("model_invalid_response", "模型返回的数据格式无效，请重试。", 502) from exc
+            content = response.json()["choices"][0]["message"]["content"]
+        except (KeyError, IndexError, TypeError, ValueError):
+            content = None
+        if not isinstance(content, str):
+            raise AppError("model_invalid_response", "模型返回的数据格式无效，请重试。", 502)
+        return content
 
     @staticmethod
     def _parse(content: str, response_type: type[T]) -> T:
