@@ -228,6 +228,55 @@ async def test_translation_accepts_complete_turn_with_internal_discourse_colon(
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("time", ["3:30", "3：30", "3 : 30", "3 ： 30"])
+async def test_translation_accepts_speakerless_time_colon(tmp_path, time):
+    dialogue = f"{time} 开始。"
+    repository = LocalRepository(tmp_path)
+    service = TranslationService(
+        model=PairModel([pair(None, dialogue, "It starts at 3:30.")]),
+        repository=repository,
+        vocabulary=VocabularyService(),
+        model_name="demo-model",
+        id_factory=lambda: "time-colon",
+    )
+
+    record = await service.translate(
+        dialogue,
+        datetime(2026, 8, 22, 10, 0, tzinfo=timezone.utc),
+    )
+
+    assert [(item.speaker, item.chinese) for item in record.pairs] == [
+        (None, dialogue)
+    ]
+
+
+@pytest.mark.asyncio
+async def test_translation_accepts_speakerless_complete_turn_with_later_colon(
+    tmp_path,
+):
+    dialogue = "我说完了。总结一下：明天见。"
+    repository = LocalRepository(tmp_path)
+    service = TranslationService(
+        model=PairModel(
+            [pair(None, dialogue, "I am done. To sum up: see you tomorrow.")]
+        ),
+        repository=repository,
+        vocabulary=VocabularyService(),
+        model_name="demo-model",
+        id_factory=lambda: "speakerless-discourse-colon",
+    )
+
+    record = await service.translate(
+        dialogue,
+        datetime(2026, 8, 22, 10, 0, tzinfo=timezone.utc),
+    )
+
+    assert [(item.speaker, item.chinese) for item in record.pairs] == [
+        (None, dialogue)
+    ]
+
+
+@pytest.mark.asyncio
 async def test_translation_accepts_mixed_newline_and_single_line_turns(tmp_path):
     repository = LocalRepository(tmp_path)
     service = TranslationService(
@@ -282,6 +331,65 @@ async def test_translation_rejects_a_wrong_or_invented_speaker_before_writing(
         tmp_path,
         "小王：你今天有空吗？",
         [pair("老王", "你今天有空吗？")],
+    )
+
+
+@pytest.mark.asyncio
+async def test_translation_rejects_an_omitted_speaker_absorbed_into_chinese(
+    tmp_path,
+):
+    await assert_invalid_source_mapping(
+        tmp_path,
+        "小王：你好。",
+        [pair(None, "小王：你好。")],
+    )
+
+
+@pytest.mark.asyncio
+async def test_translation_rejects_a_truncated_speaker_absorbed_into_chinese(
+    tmp_path,
+):
+    await assert_invalid_source_mapping(
+        tmp_path,
+        "小王：你好。",
+        [pair("小", "王：你好。")],
+    )
+
+
+@pytest.mark.asyncio
+async def test_translation_rejects_an_omitted_inline_speaker(tmp_path):
+    await assert_invalid_source_mapping(
+        tmp_path,
+        "小王：你好。小李：你好。",
+        [
+            pair("小王", "你好。"),
+            pair(None, "小李：你好。"),
+        ],
+    )
+
+
+@pytest.mark.asyncio
+async def test_translation_rejects_a_speaker_delimiter_shifted_to_another_pair(
+    tmp_path,
+):
+    await assert_invalid_source_mapping(
+        tmp_path,
+        "小王：你好。",
+        [
+            pair(None, "小王"),
+            pair(None, "：你好。"),
+        ],
+    )
+
+
+@pytest.mark.asyncio
+async def test_translation_rejects_an_omitted_speaker_after_a_speakerless_line(
+    tmp_path,
+):
+    await assert_invalid_source_mapping(
+        tmp_path,
+        "旁白。\n小王：你好。",
+        [pair(None, "旁白。\n小王：你好。")],
     )
 
 

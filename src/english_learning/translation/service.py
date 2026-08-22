@@ -17,10 +17,41 @@ from english_learning.llm.prompts import (
 from english_learning.reports.markdown import render_translation
 
 
+_SPEAKER_DELIMITERS = frozenset({":", "："})
+_UTTERANCE_BOUNDARIES = frozenset("。！？!?；;")
+
+
 def _skip_layout_whitespace(text: str, position: int) -> int:
     while position < len(text) and text[position].isspace():
         position += 1
     return position
+
+
+def _is_time_delimiter(text: str, position: int) -> bool:
+    left = position - 1
+    while left >= 0 and text[left].isspace():
+        left -= 1
+    right = _skip_layout_whitespace(text, position + 1)
+    return (
+        left >= 0
+        and right < len(text)
+        and text[left].isdigit()
+        and text[right].isdigit()
+    )
+
+
+def _has_unclaimed_speaker(chinese: str) -> bool:
+    """Check model and explicit line boundaries without parsing later prose."""
+    for line in chinese.splitlines():
+        for position, character in enumerate(line):
+            if character in _UTTERANCE_BOUNDARIES:
+                break
+            if character not in _SPEAKER_DELIMITERS:
+                continue
+            if _is_time_delimiter(line, position):
+                continue
+            return True
+    return False
 
 
 def _preserves_source(dialogue: str, pairs: list[TranslationPair]) -> bool:
@@ -32,9 +63,14 @@ def _preserves_source(dialogue: str, pairs: list[TranslationPair]) -> bool:
                 return False
             position += len(pair.speaker)
             position = _skip_layout_whitespace(dialogue, position)
-            if position >= len(dialogue) or dialogue[position] not in {":", "："}:
+            if (
+                position >= len(dialogue)
+                or dialogue[position] not in _SPEAKER_DELIMITERS
+            ):
                 return False
             position = _skip_layout_whitespace(dialogue, position + 1)
+        elif _has_unclaimed_speaker(pair.chinese):
+            return False
         if not dialogue.startswith(pair.chinese, position):
             return False
         position += len(pair.chinese)
