@@ -1,15 +1,20 @@
 import { useEffect, useRef, useState } from "react";
 
-import { apiRequest } from "../../api/client";
+import { ApiError, apiRequest } from "../../api/client";
 import type { ReviewCard, ReviewResult } from "../../api/types";
 
-type CardState = "question" | "remembered-reveal" | "failed-reveal";
+type CardState =
+  | "question"
+  | "remembered-reveal"
+  | "mistaken-save-error"
+  | "failed-reveal";
 type Counts = { remembered: number; fuzzy: number; failed: number };
+type RevealFocus = "answer" | "next";
 
 const initialCounts: Counts = { remembered: 0, fuzzy: 0, failed: 0 };
 
 function errorMessage(caught: unknown, fallback: string) {
-  return caught instanceof Error ? caught.message : fallback;
+  return caught instanceof ApiError ? caught.message : fallback;
 }
 
 function ReviewStats({ counts, total }: { counts: Counts; total: number }) {
@@ -49,7 +54,13 @@ export function ReviewPage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const [revealFocus, setRevealFocus] = useState<RevealFocus>("answer");
   const savingRef = useRef(false);
+  const promptRef = useRef<HTMLDivElement>(null);
+  const answerRef = useRef<HTMLDivElement>(null);
+  const retryRef = useRef<HTMLButtonElement>(null);
+  const nextRef = useRef<HTMLButtonElement>(null);
+  const completionRef = useRef<HTMLDivElement>(null);
   const card = cards[index];
 
   useEffect(() => {
@@ -60,6 +71,27 @@ export function ReviewPage() {
       )
       .finally(() => setLoading(false));
   }, []);
+
+  useEffect(() => {
+    if (loading) return;
+
+    if (!card) {
+      if (cards.length > 0 && index >= cards.length) {
+        completionRef.current?.focus();
+      }
+      return;
+    }
+
+    if (cardState === "mistaken-save-error") {
+      retryRef.current?.focus();
+    } else if (cardState === "remembered-reveal") {
+      answerRef.current?.focus();
+    } else if (cardState === "failed-reveal") {
+      (revealFocus === "next" ? nextRef : answerRef).current?.focus();
+    } else if (index > 0) {
+      promptRef.current?.focus();
+    }
+  }, [card, cardState, cards.length, index, loading, revealFocus]);
 
   async function save(result: ReviewResult) {
     if (!card || savingRef.current) return false;
@@ -85,13 +117,18 @@ export function ReviewPage() {
   async function recordFailure(
     result: "fuzzy" | "forgotten" | "mistaken",
   ) {
-    if (!(await save(result))) return;
+    const retryingMistaken = cardState === "mistaken-save-error";
+    if (!(await save(result))) {
+      if (result === "mistaken") setCardState("mistaken-save-error");
+      return;
+    }
 
     setCounts((current) =>
       result === "fuzzy"
         ? { ...current, fuzzy: current.fuzzy + 1 }
         : { ...current, failed: current.failed + 1 },
     );
+    setRevealFocus(retryingMistaken ? "next" : "answer");
     setCardState("failed-reveal");
   }
 
@@ -137,7 +174,12 @@ export function ReviewPage() {
       <section className="review-page">
         <h2>今日复习</h2>
         <ReviewStats counts={counts} total={cards.length} />
-        <div className="review-complete">
+        <div
+          className="review-complete"
+          ref={completionRef}
+          role="status"
+          tabIndex={-1}
+        >
           <p className="review-complete-title">今日任务已完成。</p>
           <p>今天到期的词条已经全部处理，可以稍后再来。</p>
         </div>
@@ -148,6 +190,9 @@ export function ReviewPage() {
   const answerVisible = cardState !== "question";
   const promptLabel = card.prompt_side === "chinese" ? "中文" : "英文";
   const answerLabel = card.prompt_side === "chinese" ? "英文答案" : "中文答案";
+  const announcement = answerVisible
+    ? `答案：${card.answer}`
+    : `第 ${index + 1} 张，${promptLabel}：${card.prompt}`;
 
   return (
     <section className="review-page">
@@ -156,13 +201,29 @@ export function ReviewPage() {
       <p className="review-progress">
         第 {index + 1} 张，共 {cards.length} 张
       </p>
+      <p
+        aria-atomic="true"
+        aria-live="polite"
+        className="review-announcement"
+        role="status"
+      >
+        {announcement}
+      </p>
       <article aria-busy={saving} className="review-card">
-        <div className="review-card-side review-card-prompt">
+        <div
+          className="review-card-side review-card-prompt"
+          ref={promptRef}
+          tabIndex={-1}
+        >
           <p className="review-card-label">{promptLabel}</p>
           <p className="review-card-text">{card.prompt}</p>
         </div>
         {answerVisible ? (
-          <div className="review-card-side review-card-answer">
+          <div
+            className="review-card-side review-card-answer"
+            ref={answerRef}
+            tabIndex={-1}
+          >
             <p className="review-card-label">{answerLabel}</p>
             <p className="review-card-text">{card.answer}</p>
           </div>
@@ -208,13 +269,33 @@ export function ReviewPage() {
             >
               记错了
             </button>
-            <button disabled={saving} onClick={next} type="button">
+            <button
+              disabled={saving}
+              onClick={next}
+              ref={nextRef}
+              type="button"
+            >
               下一个
             </button>
           </>
         ) : null}
+        {cardState === "mistaken-save-error" ? (
+          <button
+            disabled={saving}
+            onClick={() => recordFailure("mistaken")}
+            ref={retryRef}
+            type="button"
+          >
+            重试保存记错了
+          </button>
+        ) : null}
         {cardState === "failed-reveal" ? (
-          <button disabled={saving} onClick={next} type="button">
+          <button
+            disabled={saving}
+            onClick={next}
+            ref={nextRef}
+            type="button"
+          >
             下一个
           </button>
         ) : null}

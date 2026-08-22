@@ -168,6 +168,80 @@ test("changes a revealed remembered card to mistaken without posting remembered"
   expectStat("不记得或记错", 1);
 });
 
+test("retries only the attempted mistaken result after its save fails", async () => {
+  const { fetchMock } = installFetch([cards[0]]);
+  fetchMock.mockImplementationOnce(async () => jsonResponse([cards[0]]));
+  fetchMock.mockImplementationOnce(async () =>
+    jsonResponse(
+      { error: { code: "save_failed", message: "记错结果保存失败。" } },
+      503,
+    ),
+  );
+  fetchMock.mockImplementationOnce(async () => jsonResponse({ id: "saved" }));
+  const user = userEvent.setup();
+  render(<ReviewPage />);
+  await screen.findByText("放轻松");
+
+  await user.click(screen.getByRole("button", { name: "已记住" }));
+  await user.click(screen.getByRole("button", { name: "记错了" }));
+
+  expect(await screen.findByRole("alert")).toHaveTextContent("记错结果保存失败。");
+  const retry = screen.getByRole("button", { name: "重试保存记错了" });
+  expect(retry).toHaveFocus();
+  expect(screen.queryByRole("button", { name: "下一个" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "记错了" })).not.toBeInTheDocument();
+
+  await user.click(retry);
+
+  const postedResults = fetchMock.mock.calls
+    .slice(1)
+    .map(([, init]) => JSON.parse(String(init?.body)).result);
+  expect(postedResults).toEqual(["mistaken", "mistaken"]);
+  expect(await screen.findByRole("button", { name: "下一个" })).toHaveFocus();
+  expectStat("不记得或记错", 1);
+});
+
+test("moves focus to the announced answer when a card is revealed", async () => {
+  installFetch([cards[0]]);
+  const user = userEvent.setup();
+  render(<ReviewPage />);
+  await screen.findByText("放轻松");
+
+  await user.click(screen.getByRole("button", { name: "已记住" }));
+
+  const answer = screen.getByText("take it easy").closest(".review-card-answer");
+  expect(answer).toHaveFocus();
+  expect(screen.getByRole("status")).toHaveTextContent("答案：take it easy");
+});
+
+test("moves focus to the announced prompt after advancing to the next card", async () => {
+  installFetch();
+  const user = userEvent.setup();
+  render(<ReviewPage />);
+  await screen.findByText("放轻松");
+  await user.click(screen.getByRole("button", { name: "模糊" }));
+
+  await user.click(await screen.findByRole("button", { name: "下一个" }));
+
+  const prompt = screen.getByText("be free").closest(".review-card-prompt");
+  expect(prompt).toHaveFocus();
+  expect(screen.getByRole("status")).toHaveTextContent("第 2 张，英文：be free");
+});
+
+test("moves focus to the announced completion message after the final card", async () => {
+  installFetch([cards[0]]);
+  const user = userEvent.setup();
+  render(<ReviewPage />);
+  await screen.findByText("放轻松");
+  await user.click(screen.getByRole("button", { name: "模糊" }));
+
+  await user.click(await screen.findByRole("button", { name: "下一个" }));
+
+  const completion = screen.getByRole("status");
+  expect(completion).toHaveTextContent("今日任务已完成。");
+  expect(completion).toHaveFocus();
+});
+
 test("disables every question action while an immediate result is saving", async () => {
   let resolveSave!: (response: Response) => void;
   const pendingSave = new Promise<Response>((resolve) => {
@@ -284,6 +358,36 @@ test("shows a load error instead of stale actions", async () => {
 
   expect(await screen.findByRole("alert")).toHaveTextContent("无法加载今日复习。");
   expect(screen.queryByRole("button", { name: "已记住" })).not.toBeInTheDocument();
+});
+
+test("uses a Chinese load fallback for an ordinary transport error", async () => {
+  vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("Failed to fetch")));
+
+  render(<ReviewPage />);
+
+  const alert = await screen.findByRole("alert");
+  expect(alert).toHaveTextContent("无法加载今日复习。");
+  expect(alert).not.toHaveTextContent("Failed to fetch");
+});
+
+test("uses a Chinese save fallback when a success response contains invalid JSON", async () => {
+  const { fetchMock } = installFetch([cards[0]]);
+  fetchMock.mockImplementationOnce(async () => jsonResponse([cards[0]]));
+  fetchMock.mockImplementationOnce(async () =>
+    new Response("not-json", {
+      status: 200,
+      headers: { "Content-Type": "application/json" },
+    }),
+  );
+  const user = userEvent.setup();
+  render(<ReviewPage />);
+  await screen.findByText("放轻松");
+
+  await user.click(screen.getByRole("button", { name: "模糊" }));
+
+  const alert = await screen.findByRole("alert");
+  expect(alert).toHaveTextContent("保存复习结果失败，请重试。");
+  expect(alert).not.toHaveTextContent("JSON");
 });
 
 test("shows an empty completed session with zeroed statistics", async () => {
