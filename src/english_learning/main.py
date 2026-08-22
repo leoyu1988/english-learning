@@ -1,4 +1,7 @@
 import asyncio
+from collections.abc import Callable
+from contextlib import asynccontextmanager
+from datetime import datetime
 
 from fastapi import FastAPI
 
@@ -6,24 +9,44 @@ from english_learning.api_errors import install_error_handlers
 from english_learning.correction.router import build_correction_router
 from english_learning.correction.service import CorrectionService
 from english_learning.llm.client import StructuredModelClient
+from english_learning.review.router import build_review_router
+from english_learning.review.service import ReviewService
 from english_learning.settings import Settings
 from english_learning.storage.repository import LocalRepository
 from english_learning.translation.router import build_translation_router
 from english_learning.translation.service import TranslationService
 from english_learning.vocabulary.service import VocabularyService
+from english_learning.wordbook.router import build_wordbook_router
 
 
-def create_app(settings: Settings | None = None) -> FastAPI:
+def create_app(
+    settings: Settings | None = None,
+    *,
+    model_client=None,
+    now_provider: Callable[[], datetime] | None = None,
+) -> FastAPI:
     resolved = settings or Settings.load()
     resolved.data_dir.mkdir(parents=True, exist_ok=True)
-    app = FastAPI(title="英语学习助手")
+    repository = LocalRepository(resolved.data_dir)
+    repository.load_wordbook()
+    write_lock = asyncio.Lock()
+    vocabulary = VocabularyService()
+    review = ReviewService()
+    owns_model_client = model_client is None
+    model = StructuredModelClient(resolved) if owns_model_client else model_client
+
+    @asynccontextmanager
+    async def lifespan(_app: FastAPI):
+        try:
+            yield
+        finally:
+            if owns_model_client:
+                await model.aclose()
+
+    app = FastAPI(title="英语学习助手", lifespan=lifespan)
     app.state.settings = resolved
     install_error_handlers(app)
 
-    repository = LocalRepository(resolved.data_dir)
-    write_lock = asyncio.Lock()
-    vocabulary = VocabularyService()
-    model = StructuredModelClient(resolved)
     translation = TranslationService(
         model=model,
         repository=repository,
@@ -42,10 +65,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.write_lock = write_lock
     app.state.vocabulary = vocabulary
     app.state.model = model
+    app.state.model_client = model
     app.state.translation = translation
     app.state.correction = correction
+    app.state.review = review
     app.include_router(build_translation_router(translation))
     app.include_router(build_correction_router(correction))
+    app.include_router(build_wordbook_router(repository))
+    app.include_router(
+        build_review_router(repository, review, write_lock, now_provider)
+    )
 
     @app.get("/api/health")
     def health() -> dict[str, str | bool]:
