@@ -2,7 +2,7 @@ import pytest
 from pydantic import BaseModel
 
 from english_learning.domain.models import WordbookDocument
-from english_learning.storage.repository import LocalRepository
+from english_learning.storage.repository import LocalRepository, PersistenceError
 
 
 class AnalysisPayload(BaseModel):
@@ -30,7 +30,7 @@ def test_commit_analysis_removes_reports_when_wordbook_save_fails(tmp_path, monk
 
     monkeypatch.setattr(repository, "save_wordbook", fail_save)
 
-    with pytest.raises(OSError, match="disk full"):
+    with pytest.raises(PersistenceError) as raised:
         repository.commit_analysis(
             "translations",
             "record-1",
@@ -39,7 +39,27 @@ def test_commit_analysis_removes_reports_when_wordbook_save_fails(tmp_path, monk
             WordbookDocument(),
         )
 
+    assert isinstance(raised.value.__cause__, OSError)
+    assert str(raised.value.__cause__) == "disk full"
     assert list((tmp_path / "translations").glob("record-1.*")) == []
+
+
+def test_save_wordbook_wraps_filesystem_error_as_persistence_error(
+    tmp_path, monkeypatch
+):
+    repository = LocalRepository(tmp_path)
+
+    def fail_write(_destination, _content):
+        raise OSError("read-only filesystem")
+
+    monkeypatch.setattr(repository, "_atomic_write_text", fail_write)
+
+    with pytest.raises(PersistenceError) as raised:
+        repository.save_wordbook(WordbookDocument())
+
+    assert isinstance(raised.value.__cause__, OSError)
+    assert str(raised.value.__cause__) == "read-only filesystem"
+    assert not repository.wordbook_path.exists()
 
 
 def test_corrupt_wordbook_recovers_latest_valid_backup(tmp_path):
@@ -48,6 +68,14 @@ def test_corrupt_wordbook_recovers_latest_valid_backup(tmp_path):
     repository.save_wordbook(WordbookDocument())
     (tmp_path / "wordbook.json").write_text("{broken", encoding="utf-8")
     assert repository.load_wordbook() == WordbookDocument()
+
+
+def test_corrupt_wordbook_without_backup_keeps_recovery_error(tmp_path):
+    repository = LocalRepository(tmp_path)
+    repository.wordbook_path.write_text("{broken", encoding="utf-8")
+
+    with pytest.raises(RuntimeError, match="单词本已损坏"):
+        repository.load_wordbook()
 
 
 def test_commit_analysis_rejects_invalid_kind_before_writing(tmp_path):

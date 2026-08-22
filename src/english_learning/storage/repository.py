@@ -1,5 +1,7 @@
 import os
 import tempfile
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Literal
@@ -7,6 +9,20 @@ from typing import Literal
 from pydantic import BaseModel, ValidationError
 
 from english_learning.domain.models import SavedPaths, WordbookDocument
+
+
+class PersistenceError(Exception):
+    """A local storage operation failed for a non-domain reason."""
+
+
+@contextmanager
+def persistence_boundary() -> Iterator[None]:
+    try:
+        yield
+    except PersistenceError:
+        raise
+    except OSError as exc:
+        raise PersistenceError("local persistence operation failed") from exc
 
 
 class LocalRepository:
@@ -24,33 +40,37 @@ class LocalRepository:
             directory.mkdir(parents=True, exist_ok=True)
 
     def load_wordbook(self) -> WordbookDocument:
-        if not self.wordbook_path.exists():
-            return WordbookDocument()
-        try:
-            return WordbookDocument.model_validate_json(
-                self.wordbook_path.read_text(encoding="utf-8")
-            )
-        except (ValidationError, ValueError):
-            recovered = self._latest_valid_backup()
-            if recovered is None:
-                raise RuntimeError("单词本已损坏，且没有可用备份。")
-            self._atomic_write_text(
-                self.wordbook_path, recovered.model_dump_json(indent=2)
-            )
-            return recovered
+        with persistence_boundary():
+            if not self.wordbook_path.exists():
+                return WordbookDocument()
+            try:
+                return WordbookDocument.model_validate_json(
+                    self.wordbook_path.read_text(encoding="utf-8")
+                )
+            except (ValidationError, ValueError):
+                recovered = self._latest_valid_backup()
+                if recovered is None:
+                    raise RuntimeError("单词本已损坏，且没有可用备份。")
+                self._atomic_write_text(
+                    self.wordbook_path, recovered.model_dump_json(indent=2)
+                )
+                return recovered
 
     def save_wordbook(self, document: WordbookDocument) -> None:
-        if self.wordbook_path.exists():
-            current = WordbookDocument.model_validate_json(
-                self.wordbook_path.read_text(encoding="utf-8")
-            )
-            stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
+        with persistence_boundary():
+            if self.wordbook_path.exists():
+                current = WordbookDocument.model_validate_json(
+                    self.wordbook_path.read_text(encoding="utf-8")
+                )
+                stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
+                self._atomic_write_text(
+                    self.backup_dir / f"wordbook-{stamp}.json",
+                    current.model_dump_json(indent=2),
+                )
+                self._prune_backups()
             self._atomic_write_text(
-                self.backup_dir / f"wordbook-{stamp}.json",
-                current.model_dump_json(indent=2),
+                self.wordbook_path, document.model_dump_json(indent=2)
             )
-            self._prune_backups()
-        self._atomic_write_text(self.wordbook_path, document.model_dump_json(indent=2))
 
     def commit_analysis(
         self,
@@ -66,17 +86,18 @@ class LocalRepository:
             for path in (json_path, markdown_path)
         ):
             raise FileExistsError(f"Reports already exist for record_id: {record_id}")
-        created: list[Path] = []
-        try:
-            self._atomic_write_text(json_path, payload.model_dump_json(indent=2))
-            created.append(json_path)
-            self._atomic_write_text(markdown_path, markdown)
-            created.append(markdown_path)
-            self.save_wordbook(wordbook)
-        except Exception:
-            for path in created:
-                path.unlink(missing_ok=True)
-            raise
+        with persistence_boundary():
+            created: list[Path] = []
+            try:
+                self._atomic_write_text(json_path, payload.model_dump_json(indent=2))
+                created.append(json_path)
+                self._atomic_write_text(markdown_path, markdown)
+                created.append(markdown_path)
+                self.save_wordbook(wordbook)
+            except Exception:
+                for path in created:
+                    path.unlink(missing_ok=True)
+                raise
         return SavedPaths(json_path=str(json_path), markdown_path=str(markdown_path))
 
     def _analysis_paths(

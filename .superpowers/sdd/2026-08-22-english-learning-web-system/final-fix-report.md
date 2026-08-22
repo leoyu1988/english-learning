@@ -48,3 +48,28 @@ Base: `2fa0e4c97e093d417b896e9c7190627d17190ea5`
 ## Commit
 
 One `fix: stabilize failures and request logging` commit contains this report and all fixes. Because a Git commit cannot embed its own hash without changing that hash, the authoritative SHA is the `git rev-parse HEAD` value reported in the final handoff.
+
+## Residual Correction
+
+Base: `748bb96015840188a81e69b6cd11840be74f131a`
+
+### Findings corrected
+
+- Replaced the global `OSError` handler with a repository-owned `PersistenceError`. Filesystem failures are translated only while executing wordbook persistence or analysis transactions; an unrelated `FileNotFoundError` now retains FastAPI's ordinary unhandled-500 semantics.
+- Kept the original exception as the internal `__cause__` for diagnosis while returning only the stable Chinese persistence envelope at the API boundary.
+- Preserved corrupt-wordbook recovery and the existing manual-recovery `RuntimeError`; report-collision `FileExistsError`, `AppError`, and unrelated failures are not reclassified.
+- Added a narrow review-router boundary so an injected `save_wordbook` failure follows the same behavior as real repository storage failures. Translation and correction remain covered through `commit_analysis` and retain report rollback.
+- Disabled Uvicorn's raw access log in the production launcher with `access_log=False`; sanitized request instrumentation remains enabled.
+
+### Residual RED/GREEN evidence
+
+- RED: the unrelated `FileNotFoundError` probe returned `application/json` with `persistence_error`; the launcher omitted `access_log`; repository tests could not import `PersistenceError`.
+- GREEN: 17 focused tests passed, covering unrelated-error semantics, launcher configuration, persistence wrapping and internal cause, corruption behavior, review/translation/correction stable responses, rollback, and sanitized instrumentation.
+
+### Residual verification
+
+- `PYTHONWARNINGS=error .venv/bin/python -m pytest -q`: 96 passed.
+- `npm test` in `web/`: 31 passed across 6 files.
+- `npm run build` in `web/`: TypeScript check and Vite production build succeeded.
+- Python compile, `pip check`, npm dependency-tree, and whitespace checks succeeded.
+- The authoritative residual-correction SHA is reported from `git rev-parse HEAD` after the commit because the report is part of that commit.

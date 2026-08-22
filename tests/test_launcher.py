@@ -73,6 +73,7 @@ def test_launcher_no_browser_mode_starts_local_server_without_browser(tmp_path):
         "host": "127.0.0.1",
         "port": 8000,
         "log_level": "info",
+        "access_log": False,
         "health": {"status": "ok", "model_configured": False},
         "page": "<main>ready</main>",
     }

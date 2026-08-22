@@ -11,6 +11,7 @@ from english_learning.domain.models import (
     ReviewResult,
     WordbookItem,
 )
+from english_learning.storage.repository import persistence_boundary
 
 
 class ReviewResultRequest(BaseModel):
@@ -38,14 +39,17 @@ def build_review_router(
         item_id: str, request: ReviewResultRequest
     ) -> WordbookItem:
         async with write_lock:
+            with persistence_boundary():
+                wordbook = repository.load_wordbook()
             updated = review_service.record_result(
-                repository.load_wordbook(),
+                wordbook,
                 item_id,
                 request.result,
                 request.prompt_side,
                 current_time(),
             )
-            repository.save_wordbook(updated)
+            with persistence_boundary():
+                repository.save_wordbook(updated)
             return next(item for item in updated.items if item.id == item_id)
 
     return router

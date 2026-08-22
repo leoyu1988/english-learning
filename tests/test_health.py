@@ -33,3 +33,19 @@ def test_health_does_not_expose_api_key(tmp_path):
     assert response.status_code == 200
     assert response.json() == {"status": "ok", "model_configured": True}
     assert "secret-value" not in response.text
+
+
+def test_unrelated_oserror_is_not_mislabeled_as_persistence_failure(tmp_path):
+    app = create_app(Settings(data_dir=tmp_path))
+
+    @app.get("/api/unrelated-oserror")
+    def unrelated_oserror():
+        raise FileNotFoundError("unrelated implementation failure")
+
+    response = TestClient(app, raise_server_exceptions=False).get(
+        "/api/unrelated-oserror"
+    )
+
+    assert response.status_code == 500
+    assert response.headers["content-type"] == "text/plain; charset=utf-8"
+    assert "persistence_error" not in response.text
