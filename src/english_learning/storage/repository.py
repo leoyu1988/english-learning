@@ -60,9 +60,12 @@ class LocalRepository:
         markdown: str,
         wordbook: WordbookDocument,
     ) -> SavedPaths:
-        directory = self.data_dir / kind
-        json_path = directory / f"{record_id}.json"
-        markdown_path = directory / f"{record_id}.md"
+        json_path, markdown_path = self._analysis_paths(kind, record_id)
+        if any(
+            path.exists() or path.is_symlink()
+            for path in (json_path, markdown_path)
+        ):
+            raise FileExistsError(f"Reports already exist for record_id: {record_id}")
         created: list[Path] = []
         try:
             self._atomic_write_text(json_path, payload.model_dump_json(indent=2))
@@ -75,6 +78,35 @@ class LocalRepository:
                 path.unlink(missing_ok=True)
             raise
         return SavedPaths(json_path=str(json_path), markdown_path=str(markdown_path))
+
+    def _analysis_paths(
+        self, kind: str, record_id: str
+    ) -> tuple[Path, Path]:
+        if kind not in {"translations", "corrections"}:
+            raise ValueError("kind must be 'translations' or 'corrections'")
+        if (
+            not record_id
+            or record_id in {".", ".."}
+            or "/" in record_id
+            or "\\" in record_id
+            or Path(record_id).name != record_id
+        ):
+            raise ValueError("record_id must be a safe single path component")
+
+        directory = self.data_dir / kind
+        resolved_data_dir = self.data_dir.resolve()
+        resolved_directory = directory.resolve()
+        if resolved_directory.parent != resolved_data_dir:
+            raise ValueError("report directory must be a direct child of data_dir")
+
+        json_path = directory / f"{record_id}.json"
+        markdown_path = directory / f"{record_id}.md"
+        if any(
+            path.resolve().parent != resolved_directory
+            for path in (json_path, markdown_path)
+        ):
+            raise ValueError("report paths must be direct children of the report directory")
+        return json_path, markdown_path
 
     def _atomic_write_text(self, destination: Path, content: str) -> None:
         with tempfile.NamedTemporaryFile(
