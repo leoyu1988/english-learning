@@ -98,6 +98,109 @@ button:focus-visible {
   font-size: clamp(1.35rem, 3vw, 1.8rem);
 }
 
+.translation-form {
+  display: grid;
+  gap: 10px;
+  margin-top: 24px;
+}
+
+.translation-form label {
+  color: #24344f;
+  font-weight: 700;
+}
+
+.translation-form textarea {
+  width: 100%;
+  min-height: 180px;
+  resize: vertical;
+  padding: 12px;
+  border: 1px solid #aebed4;
+  border-radius: 10px;
+  color: #172033;
+  font: inherit;
+  line-height: 1.65;
+}
+
+.translation-form textarea:focus {
+  border-color: #1d4ed8;
+  outline: 3px solid rgb(29 78 216 / 18%);
+}
+
+.translation-form button {
+  width: fit-content;
+  min-height: 44px;
+  padding: 10px 18px;
+  border: 1px solid #1d4ed8;
+  border-radius: 10px;
+  background: #1d4ed8;
+  color: #ffffff;
+  cursor: pointer;
+  font-weight: 700;
+}
+
+.translation-form button:disabled {
+  border-color: #b7c4d8;
+  background: #b7c4d8;
+  cursor: not-allowed;
+}
+
+.translation-error {
+  margin-top: 16px;
+  padding: 12px 14px;
+  border-left: 4px solid #c2410c;
+  border-radius: 6px;
+  background: #fff7ed;
+  color: #9a3412;
+}
+
+.result-panel {
+  display: grid;
+  gap: 14px;
+  margin-top: 28px;
+  padding: clamp(18px, 4vw, 28px);
+  border: 1px solid #d5e1f0;
+  border-radius: 12px;
+  background: #f8fbff;
+}
+
+.result-panel h3,
+.result-panel p,
+.vocabulary-list {
+  margin: 0;
+}
+
+.result-panel h3 {
+  color: #102a56;
+  font-size: 1.1rem;
+}
+
+.dialogue-pair {
+  padding: 14px 0;
+  border-bottom: 1px solid #dce4f0;
+}
+
+.dialogue-pair-chinese {
+  color: #172033;
+  font-weight: 700;
+}
+
+.result-panel .dialogue-pair-english {
+  margin-top: 6px;
+  color: #31507e;
+}
+
+.vocabulary-list {
+  display: grid;
+  gap: 8px;
+  padding-left: 20px;
+  color: #31415a;
+  line-height: 1.55;
+}
+
+.result-panel code {
+  overflow-wrap: anywhere;
+}
+
 @media (max-width: 620px) {
   .app-shell {
     width: min(100% - 24px, 960px);
@@ -106,5 +209,17 @@ button:focus-visible {
 
   .primary-navigation {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .translation-form textarea {
+    min-height: 160px;
+  }
+
+  .translation-form button {
+    width: 100%;
+  }
+
+  .result-panel {
+    padding: 18px;
   }
 }

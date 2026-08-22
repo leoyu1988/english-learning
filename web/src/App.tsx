@@ -1,5 +1,7 @@
 import { useState } from "react";
 
+import { TranslationPage } from "./features/translation/TranslationPage";
+
 type Page = "translation" | "review" | "correction" | "wordbook";
 
 const labels: Record<Page, string> = {
@@ -39,8 +41,14 @@ export function App() {
         ))}
       </nav>
       <main className="page-content">
-        <h2>{headings[page]}</h2>
-        <p>这个功能正在准备中。</p>
+        {page === "translation" ? (
+          <TranslationPage />
+        ) : (
+          <>
+            <h2>{headings[page]}</h2>
+            <p>这个功能正在准备中。</p>
+          </>
+        )}
       </main>
     </div>
   );
