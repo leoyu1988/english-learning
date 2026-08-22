@@ -7,6 +7,7 @@ from pydantic import BaseModel, Field, SecretStr
 
 class Settings(BaseModel):
     data_dir: Path = Path("data")
+    frontend_dist: Path = Path("web/dist")
     model_base_url: str = ""
     model_name: str = ""
     model_api_key: SecretStr = Field(default_factory=lambda: SecretStr(""))

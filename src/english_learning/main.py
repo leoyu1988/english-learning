@@ -2,10 +2,13 @@ import asyncio
 from collections.abc import Callable
 from contextlib import asynccontextmanager
 from datetime import datetime
+from pathlib import Path
 
 from fastapi import FastAPI
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 
-from english_learning.api_errors import install_error_handlers
+from english_learning.api_errors import AppError, install_error_handlers
 from english_learning.correction.router import build_correction_router
 from english_learning.correction.service import CorrectionService
 from english_learning.llm.client import StructuredModelClient
@@ -17,6 +20,25 @@ from english_learning.translation.router import build_translation_router
 from english_learning.translation.service import TranslationService
 from english_learning.vocabulary.service import VocabularyService
 from english_learning.wordbook.router import build_wordbook_router
+
+
+def install_frontend(app: FastAPI, frontend_dist: Path) -> None:
+    assets = frontend_dist / "assets"
+    if assets.is_dir():
+        app.mount("/assets", StaticFiles(directory=assets), name="assets")
+
+    @app.get("/{client_path:path}", include_in_schema=False)
+    def spa_fallback(client_path: str):
+        if client_path == "api" or client_path.startswith("api/"):
+            raise AppError("not_found", "接口不存在。", 404)
+        index = frontend_dist / "index.html"
+        if not index.is_file():
+            raise AppError(
+                "frontend_not_built",
+                "前端尚未构建，请先运行 npm --prefix web run build。",
+                503,
+            )
+        return FileResponse(index)
 
 
 def create_app(
@@ -80,4 +102,5 @@ def create_app(
     def health() -> dict[str, str | bool]:
         return {"status": "ok", "model_configured": resolved.model_configured}
 
+    install_frontend(app, resolved.frontend_dist)
     return app
