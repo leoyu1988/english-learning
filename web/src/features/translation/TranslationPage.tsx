@@ -82,6 +82,7 @@ export function TranslationPage() {
               </li>
             ))}
           </ul>
+          <p>找到 {result.stats.found} 个词条</p>
           <p>
             新增 {result.stats.added} 个，跳过 {result.stats.skipped} 个重复词条
           </p>

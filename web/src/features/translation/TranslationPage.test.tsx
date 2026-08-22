@@ -54,6 +54,7 @@ test("submits dialogue and renders alternating Chinese and English with stats", 
     }),
   ).toBeInTheDocument();
   expect(screen.getByText("新增 1 个，跳过 0 个重复词条")).toBeInTheDocument();
+  expect(screen.getByText("找到 1 个词条")).toBeInTheDocument();
   expect(
     screen.getByText("data/translations/20260822T100000-translation-1.md"),
   ).toBeInTheDocument();
