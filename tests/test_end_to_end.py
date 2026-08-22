@@ -2,6 +2,7 @@ import json
 from datetime import datetime, timezone
 from pathlib import Path
 
+import pytest
 from fastapi.testclient import TestClient
 
 from english_learning.domain.models import (
@@ -188,7 +189,60 @@ def test_failed_analysis_leaves_wordbook_and_report_pairs_unchanged(
         )
 
     assert correction.status_code == 500
+    assert correction.headers["content-type"] == "application/json"
+    assert correction.json() == {
+        "error": {
+            "code": "persistence_error",
+            "message": "保存学习数据失败，请稍后重试。",
+        }
+    }
     assert (tmp_path / "wordbook.json").read_text(encoding="utf-8") == original_wordbook
     assert list((tmp_path / "corrections").glob("*")) == []
     assert len(list((tmp_path / "translations").glob("*.json"))) == 1
     assert len(list((tmp_path / "translations").glob("*.md"))) == 1
+
+
+@pytest.mark.parametrize(
+    ("path", "dialogue"),
+    [
+        ("/api/translations", "小王：你有空吗？"),
+        ("/api/corrections", "I very like it."),
+    ],
+)
+def test_analysis_persistence_failures_share_stable_error_and_rollback(
+    tmp_path, monkeypatch, path, dialogue
+):
+    settings = Settings(
+        data_dir=tmp_path,
+        frontend_dist=tmp_path / "missing-dist",
+        model_name="demo",
+    )
+    app = create_app(settings, model_client=WorkflowModel())
+    before = {
+        file.relative_to(tmp_path): file.read_bytes()
+        for file in tmp_path.rglob("*")
+        if file.is_file()
+    }
+
+    def fail_save(_document):
+        raise OSError("permission denied: secret technical detail")
+
+    monkeypatch.setattr(app.state.repository, "save_wordbook", fail_save)
+
+    with TestClient(app, raise_server_exceptions=False) as client:
+        response = client.post(path, json={"dialogue": dialogue})
+
+    assert response.status_code == 500
+    assert response.headers["content-type"] == "application/json"
+    assert response.json() == {
+        "error": {
+            "code": "persistence_error",
+            "message": "保存学习数据失败，请稍后重试。",
+        }
+    }
+    after = {
+        file.relative_to(tmp_path): file.read_bytes()
+        for file in tmp_path.rglob("*")
+        if file.is_file()
+    }
+    assert after == before

@@ -55,3 +55,39 @@ def test_unknown_review_item_returns_stable_error(composed_app):
     assert response.json() == {
         "error": {"code": "word_not_found", "message": "未找到这个词条。"}
     }
+
+
+def test_review_persistence_failure_returns_stable_error_without_file_changes(
+    composed_app, seeded_wordbook, monkeypatch
+):
+    data_dir = composed_app.state.repository.data_dir
+    before = {
+        path.relative_to(data_dir): path.read_bytes()
+        for path in data_dir.rglob("*")
+        if path.is_file()
+    }
+
+    def fail_save(_document):
+        raise OSError("disk full: secret technical detail")
+
+    monkeypatch.setattr(composed_app.state.repository, "save_wordbook", fail_save)
+
+    response = TestClient(composed_app, raise_server_exceptions=False).post(
+        "/api/reviews/take-it-easy/result",
+        json={"result": "remembered", "prompt_side": "chinese"},
+    )
+
+    assert response.status_code == 500
+    assert response.headers["content-type"] == "application/json"
+    assert response.json() == {
+        "error": {
+            "code": "persistence_error",
+            "message": "保存学习数据失败，请稍后重试。",
+        }
+    }
+    after = {
+        path.relative_to(data_dir): path.read_bytes()
+        for path in data_dir.rglob("*")
+        if path.is_file()
+    }
+    assert after == before

@@ -15,6 +15,7 @@ from english_learning.correction.service import CorrectionService
 from english_learning.llm.client import StructuredModelClient
 from english_learning.review.router import build_review_router
 from english_learning.review.service import ReviewService
+from english_learning.request_instrumentation import install_request_instrumentation
 from english_learning.settings import Settings
 from english_learning.storage.repository import LocalRepository
 from english_learning.translation.router import build_translation_router
@@ -93,6 +94,7 @@ def create_app(
     app = FastAPI(title="英语学习助手", lifespan=lifespan)
     app.state.settings = resolved
     install_error_handlers(app)
+    install_request_instrumentation(app)
 
     translation = TranslationService(
         model=model,
