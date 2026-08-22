@@ -17,7 +17,33 @@ from english_learning.llm.prompts import (
 from english_learning.reports.markdown import render_translation
 
 
-_SPEAKER_TURN = re.compile(r"^([^:：]+?)[:：](.+)$")
+_SPEAKER_MARKER = re.compile(
+    r"(?:^|(?<=[。！？!?；;]))[ \t]*"
+    r"(?P<speaker>[^:：。！？!?；;\n]+?)[ \t]*[:：][ \t]*(?=\S)"
+)
+
+
+def _parse_line_turns(line: str) -> list[tuple[str | None, str]]:
+    """Split labels only at line starts or after explicit turn-ending punctuation.
+
+    Adjacent labels without an ending mark stay in one turn. Speaker-like text followed
+    by a colon at an accepted boundary is intentionally treated as a label rather than
+    linguistically disambiguated.
+    """
+    markers = list(_SPEAKER_MARKER.finditer(line))
+    if not markers:
+        return [(None, line)]
+
+    turns: list[tuple[str | None, str]] = []
+    prefix = line[: markers[0].start()].strip()
+    if prefix:
+        turns.append((None, prefix))
+    for index, marker in enumerate(markers):
+        end = markers[index + 1].start() if index + 1 < len(markers) else len(line)
+        turns.append(
+            (marker.group("speaker").strip(), line[marker.end() : end].strip())
+        )
+    return turns
 
 
 def _parse_source_turns(dialogue: str) -> list[tuple[str | None, str]]:
@@ -26,14 +52,7 @@ def _parse_source_turns(dialogue: str) -> list[tuple[str | None, str]]:
         line = raw_line.strip()
         if not line:
             continue
-        matched = _SPEAKER_TURN.fullmatch(line)
-        if matched:
-            speaker = matched.group(1).strip()
-            chinese = matched.group(2).strip()
-            if speaker and chinese:
-                turns.append((speaker, chinese))
-                continue
-        turns.append((None, line))
+        turns.extend(_parse_line_turns(line))
     return turns
 
 

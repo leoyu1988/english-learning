@@ -164,6 +164,65 @@ async def test_translation_accepts_exact_multi_turn_dialogue_with_whitespace(
 
 
 @pytest.mark.asyncio
+async def test_translation_accepts_two_speaker_turns_on_one_line(tmp_path):
+    repository = LocalRepository(tmp_path)
+    service = TranslationService(
+        model=PairModel(
+            [
+                pair("小王", "你好。", "Hello."),
+                pair("小李", "你好。", "Hello."),
+            ]
+        ),
+        repository=repository,
+        vocabulary=VocabularyService(),
+        model_name="demo-model",
+        id_factory=lambda: "single-line",
+    )
+
+    record = await service.translate(
+        "小王：你好。小李：你好。",
+        datetime(2026, 8, 22, 10, 0, tzinfo=timezone.utc),
+    )
+
+    assert [(item.speaker, item.chinese) for item in record.pairs] == [
+        ("小王", "你好。"),
+        ("小李", "你好。"),
+    ]
+    assert (
+        tmp_path / "translations" / "20260822T100000-single-line.md"
+    ).exists()
+
+
+@pytest.mark.asyncio
+async def test_translation_accepts_mixed_newline_and_single_line_turns(tmp_path):
+    repository = LocalRepository(tmp_path)
+    service = TranslationService(
+        model=PairModel(
+            [
+                pair("小王", "你好。", "Hello."),
+                pair("小李", "下午见！", "See you this afternoon!"),
+                pair(None, "好，下午见。", "Okay, see you this afternoon."),
+            ]
+        ),
+        repository=repository,
+        vocabulary=VocabularyService(),
+        model_name="demo-model",
+        id_factory=lambda: "mixed-layout",
+    )
+
+    record = await service.translate(
+        "小王：你好。  小李: 下午见！\n好，下午见。",
+        datetime(2026, 8, 22, 10, 0, tzinfo=timezone.utc),
+    )
+
+    assert [(item.speaker, item.chinese) for item in record.pairs] == [
+        ("小王", "你好。"),
+        ("小李", "下午见！"),
+        (None, "好，下午见。"),
+    ]
+
+
+@pytest.mark.asyncio
 async def test_translation_rejects_an_omitted_turn_before_writing(tmp_path):
     await assert_invalid_source_mapping(
         tmp_path,
