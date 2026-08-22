@@ -164,7 +164,10 @@ async def test_translation_accepts_exact_multi_turn_dialogue_with_whitespace(
 
 
 @pytest.mark.asyncio
-async def test_translation_accepts_two_speaker_turns_on_one_line(tmp_path):
+@pytest.mark.parametrize("delimiter", [":", "："])
+async def test_translation_accepts_two_speaker_turns_on_one_line(
+    tmp_path, delimiter
+):
     repository = LocalRepository(tmp_path)
     service = TranslationService(
         model=PairModel(
@@ -180,7 +183,7 @@ async def test_translation_accepts_two_speaker_turns_on_one_line(tmp_path):
     )
 
     record = await service.translate(
-        "小王：你好。小李：你好。",
+        f"小王{delimiter}你好。小李{delimiter}你好。",
         datetime(2026, 8, 22, 10, 0, tzinfo=timezone.utc),
     )
 
@@ -194,16 +197,39 @@ async def test_translation_accepts_two_speaker_turns_on_one_line(tmp_path):
 
 
 @pytest.mark.asyncio
+async def test_translation_accepts_a_compact_role_as_a_speaker(tmp_path):
+    repository = LocalRepository(tmp_path)
+    service = TranslationService(
+        model=PairModel([pair("主持人", "明天见。", "See you tomorrow.")]),
+        repository=repository,
+        vocabulary=VocabularyService(),
+        model_name="demo-model",
+        id_factory=lambda: "compact-role",
+    )
+
+    record = await service.translate(
+        "主持人：明天见。",
+        datetime(2026, 8, 22, 10, 0, tzinfo=timezone.utc),
+    )
+
+    assert [(item.speaker, item.chinese) for item in record.pairs] == [
+        ("主持人", "明天见。")
+    ]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("delimiter", [":", "："])
 async def test_translation_accepts_complete_turn_with_internal_discourse_colon(
-    tmp_path,
+    tmp_path, delimiter
 ):
+    chinese = f"我说完了。总结一下{delimiter}明天见。"
     repository = LocalRepository(tmp_path)
     service = TranslationService(
         model=PairModel(
             [
                 pair(
                     "小王",
-                    "我说完了。总结一下：明天见。",
+                    chinese,
                     "I am done. To sum up: see you tomorrow.",
                 )
             ]
@@ -215,12 +241,12 @@ async def test_translation_accepts_complete_turn_with_internal_discourse_colon(
     )
 
     record = await service.translate(
-        "小王：我说完了。总结一下：明天见。",
+        f"小王：{chinese}",
         datetime(2026, 8, 22, 10, 0, tzinfo=timezone.utc),
     )
 
     assert [(item.speaker, item.chinese) for item in record.pairs] == [
-        ("小王", "我说完了。总结一下：明天见。")
+        ("小王", chinese)
     ]
     assert (
         tmp_path / "translations" / "20260822T100000-discourse-colon.md"
@@ -228,7 +254,10 @@ async def test_translation_accepts_complete_turn_with_internal_discourse_colon(
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("time", ["3:30", "3：30", "3 : 30", "3 ： 30"])
+@pytest.mark.parametrize(
+    "time",
+    ["3:30", "3：30", "3 : 30", "3 ： 30", "下午3:30", "下午3：30"],
+)
 async def test_translation_accepts_speakerless_time_colon(tmp_path, time):
     dialogue = f"{time} 开始。"
     repository = LocalRepository(tmp_path)
@@ -273,6 +302,63 @@ async def test_translation_accepts_speakerless_complete_turn_with_later_colon(
 
     assert [(item.speaker, item.chinese) for item in record.pairs] == [
         (None, dialogue)
+    ]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("delimiter", [":", "："])
+async def test_translation_accepts_a_speakerless_leading_discourse_colon(
+    tmp_path, delimiter
+):
+    dialogue = f"总结一下{delimiter}明天见。"
+    repository = LocalRepository(tmp_path)
+    service = TranslationService(
+        model=PairModel(
+            [pair(None, dialogue, "To sum up: see you tomorrow.")]
+        ),
+        repository=repository,
+        vocabulary=VocabularyService(),
+        model_name="demo-model",
+        id_factory=lambda: "leading-discourse-colon",
+    )
+
+    record = await service.translate(
+        dialogue,
+        datetime(2026, 8, 22, 10, 0, tzinfo=timezone.utc),
+    )
+
+    assert [(item.speaker, item.chinese) for item in record.pairs] == [
+        (None, dialogue)
+    ]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("delimiter", [":", "："])
+async def test_translation_accepts_narration_followed_by_a_speaker(
+    tmp_path, delimiter
+):
+    repository = LocalRepository(tmp_path)
+    service = TranslationService(
+        model=PairModel(
+            [
+                pair(None, "旁白。", "Narration."),
+                pair("小王", "你好。", "Hello."),
+            ]
+        ),
+        repository=repository,
+        vocabulary=VocabularyService(),
+        model_name="demo-model",
+        id_factory=lambda: "narration-then-speaker",
+    )
+
+    record = await service.translate(
+        f"旁白。小王{delimiter}你好。",
+        datetime(2026, 8, 22, 10, 0, tzinfo=timezone.utc),
+    )
+
+    assert [(item.speaker, item.chinese) for item in record.pairs] == [
+        (None, "旁白。"),
+        ("小王", "你好。"),
     ]
 
 
@@ -365,6 +451,43 @@ async def test_translation_rejects_an_omitted_inline_speaker(tmp_path):
             pair("小王", "你好。"),
             pair(None, "小李：你好。"),
         ],
+    )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("delimiter", [":", "："])
+async def test_translation_rejects_a_later_inline_speaker_absorbed_into_first_turn(
+    tmp_path, delimiter
+):
+    await assert_invalid_source_mapping(
+        tmp_path,
+        f"小王{delimiter}你好。小李{delimiter}你好。",
+        [pair("小王", f"你好。小李{delimiter}你好。")],
+    )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("delimiter", [":", "："])
+async def test_translation_rejects_a_speaker_after_narration_absorbed_into_one_turn(
+    tmp_path, delimiter
+):
+    dialogue = f"旁白。小王{delimiter}你好。"
+    await assert_invalid_source_mapping(
+        tmp_path,
+        dialogue,
+        [pair(None, dialogue)],
+    )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("delimiter", [":", "："])
+async def test_translation_rejects_a_discourse_phrase_invented_as_a_speaker(
+    tmp_path, delimiter
+):
+    await assert_invalid_source_mapping(
+        tmp_path,
+        f"总结一下{delimiter}明天见。",
+        [pair("总结一下", "明天见。")],
     )
 
 
