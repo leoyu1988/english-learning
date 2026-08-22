@@ -1,5 +1,5 @@
-from datetime import datetime, timezone
 import re
+from datetime import datetime, timezone
 
 import pytest
 
@@ -50,6 +50,37 @@ class RewritingModel:
         )
 
 
+class PairModel:
+    def __init__(self, pairs):
+        self.pairs = pairs
+
+    async def complete(self, _system, _user, response_type):
+        assert response_type is TranslationModelOutput
+        return response_type.model_validate(
+            {"pairs": self.pairs, "vocabulary": []}
+        )
+
+
+def pair(speaker, chinese, english="English translation"):
+    return {"speaker": speaker, "chinese": chinese, "english": english}
+
+
+async def assert_invalid_source_mapping(tmp_path, dialogue, pairs):
+    repository = LocalRepository(tmp_path)
+    service = TranslationService(
+        model=PairModel(pairs),
+        repository=repository,
+        vocabulary=VocabularyService(),
+        model_name="demo-model",
+    )
+
+    with pytest.raises(AppError, match="模型没有保持中文原句和顺序"):
+        await service.translate(dialogue)
+
+    assert list((tmp_path / "translations").glob("*")) == []
+    assert not repository.wordbook_path.exists()
+
+
 @pytest.mark.asyncio
 async def test_translation_saves_pairs_markdown_and_new_word(tmp_path):
     repository = LocalRepository(tmp_path)
@@ -81,9 +112,7 @@ async def test_translation_saves_pairs_markdown_and_new_word(tmp_path):
 
 
 @pytest.mark.asyncio
-async def test_translation_rejects_rewritten_or_reordered_chinese_before_writing(
-    tmp_path,
-):
+async def test_translation_rejects_rewritten_chinese_before_writing(tmp_path):
     repository = LocalRepository(tmp_path)
     service = TranslationService(
         model=RewritingModel(),
@@ -95,6 +124,84 @@ async def test_translation_rejects_rewritten_or_reordered_chinese_before_writing
         await service.translate("小王：你今天有空吗？")
     assert list((tmp_path / "translations").glob("*")) == []
     assert repository.load_wordbook().items == []
+
+
+@pytest.mark.asyncio
+async def test_translation_accepts_exact_multi_turn_dialogue_with_whitespace(
+    tmp_path,
+):
+    dialogue = (
+        "  小王：你今天有空吗？  \n\n"
+        "小李: 我下午有时间。\n"
+        "  好，那我们三点见。  "
+    )
+    repository = LocalRepository(tmp_path)
+    service = TranslationService(
+        model=PairModel(
+            [
+                pair("小王", "你今天有空吗？", "Are you free today?"),
+                pair("小李", "我下午有时间。", "I have time this afternoon."),
+                pair(None, "好，那我们三点见。", "Okay, see you at three."),
+            ]
+        ),
+        repository=repository,
+        vocabulary=VocabularyService(),
+        model_name="demo-model",
+        id_factory=lambda: "multi-turn",
+    )
+
+    record = await service.translate(
+        dialogue,
+        datetime(2026, 8, 22, 10, 0, tzinfo=timezone.utc),
+    )
+
+    assert [item.speaker for item in record.pairs] == ["小王", "小李", None]
+    markdown = (tmp_path / "translations" / "20260822T100000-multi-turn.md").read_text(
+        encoding="utf-8"
+    )
+    assert "小李：我下午有时间。" in markdown
+    assert "好，那我们三点见。" in markdown
+
+
+@pytest.mark.asyncio
+async def test_translation_rejects_an_omitted_turn_before_writing(tmp_path):
+    await assert_invalid_source_mapping(
+        tmp_path,
+        "小王：你今天有空吗？\n小李：我下午有时间。",
+        [pair("小王", "你今天有空吗？")],
+    )
+
+
+@pytest.mark.asyncio
+async def test_translation_rejects_a_truncated_utterance_before_writing(tmp_path):
+    await assert_invalid_source_mapping(
+        tmp_path,
+        "小王：你今天有空吗？",
+        [pair("小王", "今天有空")],
+    )
+
+
+@pytest.mark.asyncio
+async def test_translation_rejects_a_wrong_or_invented_speaker_before_writing(
+    tmp_path,
+):
+    await assert_invalid_source_mapping(
+        tmp_path,
+        "小王：你今天有空吗？",
+        [pair("老王", "你今天有空吗？")],
+    )
+
+
+@pytest.mark.asyncio
+async def test_translation_rejects_reordered_turns_before_writing(tmp_path):
+    await assert_invalid_source_mapping(
+        tmp_path,
+        "小王：你今天有空吗？\n小李：我下午有时间。",
+        [
+            pair("小李", "我下午有时间。"),
+            pair("小王", "你今天有空吗？"),
+        ],
+    )
 
 
 @pytest.mark.asyncio

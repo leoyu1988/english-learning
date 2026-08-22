@@ -1,4 +1,5 @@
 import asyncio
+import re
 from collections.abc import Callable
 from datetime import datetime
 from uuid import uuid4
@@ -14,6 +15,26 @@ from english_learning.llm.prompts import (
     translation_user_prompt,
 )
 from english_learning.reports.markdown import render_translation
+
+
+_SPEAKER_TURN = re.compile(r"^([^:：]+?)[:：](.+)$")
+
+
+def _parse_source_turns(dialogue: str) -> list[tuple[str | None, str]]:
+    turns: list[tuple[str | None, str]] = []
+    for raw_line in dialogue.splitlines():
+        line = raw_line.strip()
+        if not line:
+            continue
+        matched = _SPEAKER_TURN.fullmatch(line)
+        if matched:
+            speaker = matched.group(1).strip()
+            chinese = matched.group(2).strip()
+            if speaker and chinese:
+                turns.append((speaker, chinese))
+                continue
+        turns.append((None, line))
+    return turns
 
 
 class TranslationService:
@@ -43,16 +64,14 @@ class TranslationService:
             TranslationModelOutput,
         )
 
-        cursor = 0
-        for pair in output.pairs:
-            position = dialogue.find(pair.chinese, cursor)
-            if position < 0:
-                raise AppError(
-                    "model_invalid_translation",
-                    "模型没有保持中文原句和顺序，请重试。",
-                    502,
-                )
-            cursor = position + len(pair.chinese)
+        source_turns = _parse_source_turns(dialogue)
+        model_turns = [(pair.speaker, pair.chinese) for pair in output.pairs]
+        if model_turns != source_turns:
+            raise AppError(
+                "model_invalid_translation",
+                "模型没有保持中文原句和顺序，请重试。",
+                502,
+            )
 
         async with self.write_lock:
             updated, stats = self.vocabulary.add_candidates(
