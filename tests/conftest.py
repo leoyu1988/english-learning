@@ -41,3 +41,33 @@ def translation_app(tmp_path):
     )
     app.include_router(build_translation_router(service))
     return app
+
+
+@pytest.fixture
+def correction_app(tmp_path):
+    from english_learning.correction.router import build_correction_router
+    from english_learning.correction.service import CorrectionService
+    from english_learning.domain.models import CorrectionModelOutput
+
+    class FakeCorrectionModel:
+        async def complete(self, _system, _user, response_type):
+            assert response_type is CorrectionModelOutput
+            return response_type.model_validate(
+                {
+                    "corrected_dialogue": "I really like this movie.",
+                    "issues": [],
+                    "vocabulary": [],
+                }
+            )
+
+    app = FastAPI()
+    app.state.settings = Settings(data_dir=tmp_path)
+    install_error_handlers(app)
+    service = CorrectionService(
+        model=FakeCorrectionModel(),
+        repository=LocalRepository(tmp_path),
+        vocabulary=VocabularyService(),
+        model_name="demo-model",
+    )
+    app.include_router(build_correction_router(service))
+    return app
