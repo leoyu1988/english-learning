@@ -1,2 +1,8 @@
 .worktrees/
 .superpowers/sdd/
+.venv/
+__pycache__/
+.pytest_cache/
+web/node_modules/
+web/dist/
+data/
