@@ -4,7 +4,7 @@
 
 ## 首次安装
 
-以下命令都在项目根目录运行。需要 Python 3.11 或更高版本，以及 Node.js 和 npm。
+以下命令都在项目根目录运行。需要 Python 3.11 或更高版本、Node.js 20.19.0 及以上的 20.x 版本（或 Node.js 22.12.0 及以上版本），以及 npm。
 
 ```bash
 python3 -m venv .venv
@@ -26,13 +26,16 @@ npm --prefix web run build
 }
 ```
 
-在启动应用的同一个终端中设置 API Key：
+在启动应用的同一个终端中，通过静默交互提示读取 API Key：
 
 ```bash
-export LLM_API_KEY="你的-api-key"
+printf "LLM_API_KEY: "
+IFS= read -r -s LLM_API_KEY
+printf "\n"
+export LLM_API_KEY
 ```
 
-推荐只通过 `LLM_API_KEY` 环境变量提供密钥，不要把密钥写入 README、命令历史、截图或提交到版本库。`GET /api/health` 只返回模型是否已配置，不会返回完整密钥。`data/`、`.env` 和 `.env.*` 均被 Git 忽略；即使如此，也不应把真实密钥放入项目文件。
+输入的密钥不会在终端回显，命令历史也只会记录上面的提示命令，不会记录密钥值。也可以使用可信密码管理器的环境变量注入功能启动应用。推荐只通过 `LLM_API_KEY` 环境变量提供密钥，不要把密钥直接写在命令中，也不要写入 README、截图或版本库。`GET /api/health` 只返回模型是否已配置，不会返回完整密钥。`data/`、`.env` 和 `.env.*` 均被 Git 忽略；即使如此，也不应把真实密钥放入项目文件。
 
 可选配置项 `model_timeout_seconds` 可以写入 `data/config.json`，用于调整模型请求超时秒数。应用调用 OpenAI 兼容的 Chat Completions 接口；请确认服务地址通常以 `/v1` 结尾。
 

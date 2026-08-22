@@ -5,10 +5,11 @@ from datetime import datetime
 from pathlib import Path
 
 from fastapi import FastAPI
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.types import Receive, Scope, Send
 
-from english_learning.api_errors import AppError, install_error_handlers
+from english_learning.api_errors import install_error_handlers
 from english_learning.correction.router import build_correction_router
 from english_learning.correction.service import CorrectionService
 from english_learning.llm.client import StructuredModelClient
@@ -27,18 +28,42 @@ def install_frontend(app: FastAPI, frontend_dist: Path) -> None:
     if assets.is_dir():
         app.mount("/assets", StaticFiles(directory=assets), name="assets")
 
-    @app.get("/{client_path:path}", include_in_schema=False)
-    def spa_fallback(client_path: str):
-        if client_path == "api" or client_path.startswith("api/"):
-            raise AppError("not_found", "接口不存在。", 404)
+    default = app.router.default
+
+    async def frontend_fallback(
+        scope: Scope, receive: Receive, send: Send
+    ) -> None:
+        if scope["type"] != "http" or scope["method"] != "GET":
+            await default(scope, receive, send)
+            return
+
+        path = scope["path"]
+        if path == "/api" or path.startswith("/api/"):
+            response = JSONResponse(
+                status_code=404,
+                content={
+                    "error": {"code": "not_found", "message": "接口不存在。"}
+                },
+            )
+            await response(scope, receive, send)
+            return
+
         index = frontend_dist / "index.html"
         if not index.is_file():
-            raise AppError(
-                "frontend_not_built",
-                "前端尚未构建，请先运行 npm --prefix web run build。",
-                503,
+            response = JSONResponse(
+                status_code=503,
+                content={
+                    "error": {
+                        "code": "frontend_not_built",
+                        "message": "前端尚未构建，请先运行 npm --prefix web run build。",
+                    }
+                },
             )
-        return FileResponse(index)
+        else:
+            response = FileResponse(index)
+        await response(scope, receive, send)
+
+    app.router.default = frontend_fallback
 
 
 def create_app(

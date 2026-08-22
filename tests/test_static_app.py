@@ -71,3 +71,37 @@ def test_missing_frontend_is_reported_without_intercepting_api(tmp_path):
     }
     assert health.status_code == 200
     assert health.json()["status"] == "ok"
+
+
+def test_spa_fallback_preserves_wrong_method_api_response(tmp_path):
+    app = create_app(
+        Settings(
+            data_dir=tmp_path / "data",
+            frontend_dist=tmp_path / "missing-dist",
+        ),
+        model_client=CallerOwnedModel(),
+    )
+
+    with TestClient(app) as client:
+        response = client.get("/api/translations")
+
+    assert response.status_code == 405
+    assert response.headers["allow"] == "POST"
+    assert response.json() == {"detail": "Method Not Allowed"}
+
+
+def test_spa_fallback_preserves_unknown_non_get_api_response(tmp_path):
+    app = create_app(
+        Settings(
+            data_dir=tmp_path / "data",
+            frontend_dist=tmp_path / "missing-dist",
+        ),
+        model_client=CallerOwnedModel(),
+    )
+
+    with TestClient(app) as client:
+        response = client.post("/api/definitely-missing")
+
+    assert response.status_code == 404
+    assert "allow" not in response.headers
+    assert response.json() == {"detail": "Not Found"}
