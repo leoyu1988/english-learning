@@ -411,6 +411,131 @@ button:focus-visible {
   font-weight: 800;
 }
 
+.wordbook-page {
+  display: grid;
+  gap: 20px;
+}
+
+.wordbook-filters {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) repeat(2, minmax(120px, 1fr)) auto;
+  align-items: end;
+  gap: 12px;
+}
+
+.wordbook-filter-field {
+  display: grid;
+  gap: 6px;
+  color: #24344f;
+  font-weight: 700;
+}
+
+.wordbook-filter-field input,
+.wordbook-filter-field select {
+  width: 100%;
+  min-height: 44px;
+  padding: 9px 11px;
+  border: 1px solid #aebed4;
+  border-radius: 10px;
+  background: #ffffff;
+  color: #172033;
+  font: inherit;
+}
+
+.wordbook-filter-field input:focus,
+.wordbook-filter-field select:focus {
+  border-color: #1d4ed8;
+  outline: 3px solid rgb(29 78 216 / 18%);
+}
+
+.wordbook-filters button {
+  min-height: 44px;
+  padding: 10px 18px;
+  border: 1px solid #1d4ed8;
+  border-radius: 10px;
+  background: #1d4ed8;
+  color: #ffffff;
+  cursor: pointer;
+  font-weight: 700;
+}
+
+.wordbook-filters button:hover {
+  background: #1e40af;
+}
+
+.wordbook-total {
+  margin: 0;
+  color: #31415a;
+  font-weight: 700;
+}
+
+.wordbook-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(235px, 1fr));
+  gap: 14px;
+}
+
+.word-card {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  padding: 18px;
+  border: 1px solid #c9d8ec;
+  border-radius: 12px;
+  background: #f8fbff;
+}
+
+.word-card h3,
+.word-card p {
+  margin: 0;
+}
+
+.word-card h3 {
+  overflow-wrap: anywhere;
+  color: #102a56;
+  font-size: 1.2rem;
+}
+
+.word-card-chinese {
+  color: #172033;
+  font-weight: 700;
+}
+
+.word-card-example {
+  color: #536176;
+  font-style: italic;
+}
+
+.word-card-metadata,
+.word-card-schedule {
+  color: #31507e;
+  font-size: 0.9rem;
+}
+
+.word-card-schedule {
+  padding-top: 8px;
+  border-top: 1px solid #dce4f0;
+}
+
+.wordbook-empty,
+.wordbook-error {
+  margin: 0;
+  padding: 14px;
+  border-radius: 8px;
+}
+
+.wordbook-empty {
+  border: 1px solid #c9d8ec;
+  background: #f8fbff;
+  color: #536176;
+}
+
+.wordbook-error {
+  border-left: 4px solid #c2410c;
+  background: #fff7ed;
+  color: #9a3412;
+}
+
 @media (max-width: 620px) {
   .app-shell {
     width: min(100% - 24px, 960px);
@@ -449,6 +574,14 @@ button:focus-visible {
   }
 
   .review-actions button {
+    width: 100%;
+  }
+
+  .wordbook-filters {
+    grid-template-columns: 1fr;
+  }
+
+  .wordbook-filters button {
     width: 100%;
   }
 }

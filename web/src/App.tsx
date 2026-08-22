@@ -3,6 +3,7 @@ import { useState } from "react";
 import { CorrectionPage } from "./features/correction/CorrectionPage";
 import { ReviewPage } from "./features/review/ReviewPage";
 import { TranslationPage } from "./features/translation/TranslationPage";
+import { WordbookPage } from "./features/wordbook/WordbookPage";
 
 type Page = "translation" | "review" | "correction" | "wordbook";
 
@@ -10,13 +11,6 @@ const labels: Record<Page, string> = {
   translation: "中文翻译",
   review: "今日复习",
   correction: "英文纠错",
-  wordbook: "单词本",
-};
-
-const headings: Record<Page, string> = {
-  translation: "中文对话翻译",
-  review: "今日复习",
-  correction: "英文对话纠错",
   wordbook: "单词本",
 };
 
@@ -46,12 +40,7 @@ export function App() {
         {page === "translation" ? <TranslationPage /> : null}
         {page === "correction" ? <CorrectionPage /> : null}
         {page === "review" ? <ReviewPage /> : null}
-        {page === "wordbook" ? (
-          <>
-            <h2>{headings[page]}</h2>
-            <p>这个功能正在准备中。</p>
-          </>
-        ) : null}
+        {page === "wordbook" ? <WordbookPage /> : null}
       </main>
     </div>
   );
