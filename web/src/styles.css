@@ -98,18 +98,21 @@ button:focus-visible {
   font-size: clamp(1.35rem, 3vw, 1.8rem);
 }
 
-.translation-form {
+.translation-form,
+.correction-form {
   display: grid;
   gap: 10px;
   margin-top: 24px;
 }
 
-.translation-form label {
+.translation-form label,
+.correction-form label {
   color: #24344f;
   font-weight: 700;
 }
 
-.translation-form textarea {
+.translation-form textarea,
+.correction-form textarea {
   width: 100%;
   min-height: 180px;
   resize: vertical;
@@ -121,12 +124,14 @@ button:focus-visible {
   line-height: 1.65;
 }
 
-.translation-form textarea:focus {
+.translation-form textarea:focus,
+.correction-form textarea:focus {
   border-color: #1d4ed8;
   outline: 3px solid rgb(29 78 216 / 18%);
 }
 
-.translation-form button {
+.translation-form button,
+.correction-form button {
   width: fit-content;
   min-height: 44px;
   padding: 10px 18px;
@@ -138,13 +143,15 @@ button:focus-visible {
   font-weight: 700;
 }
 
-.translation-form button:disabled {
+.translation-form button:disabled,
+.correction-form button:disabled {
   border-color: #b7c4d8;
   background: #b7c4d8;
   cursor: not-allowed;
 }
 
-.translation-error {
+.translation-error,
+.correction-error {
   margin-top: 16px;
   padding: 12px 14px;
   border-left: 4px solid #c2410c;
@@ -201,6 +208,41 @@ button:focus-visible {
   overflow-wrap: anywhere;
 }
 
+.corrected-dialogue {
+  padding: 14px;
+  border-left: 4px solid #1d4ed8;
+  border-radius: 6px;
+  background: #eff6ff;
+  color: #172033;
+  white-space: pre-wrap;
+}
+
+.issue-list {
+  display: grid;
+  gap: 12px;
+}
+
+.issue-card {
+  padding: 14px;
+  border: 1px solid #c9d8ec;
+  border-radius: 10px;
+  background: #ffffff;
+}
+
+.issue-card p + p {
+  margin-top: 8px;
+}
+
+.issue-type {
+  display: inline-block;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: #dbeafe;
+  color: #1e3a8a;
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+
 @media (max-width: 620px) {
   .app-shell {
     width: min(100% - 24px, 960px);
@@ -211,11 +253,13 @@ button:focus-visible {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  .translation-form textarea {
+  .translation-form textarea,
+  .correction-form textarea {
     min-height: 160px;
   }
 
-  .translation-form button {
+  .translation-form button,
+  .correction-form button {
     width: 100%;
   }
 

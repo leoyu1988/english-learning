@@ -15,6 +15,10 @@ test("shows the four product areas and switches the active page", async () => {
   await user.click(screen.getByRole("button", { name: "今日复习" }));
 
   expect(screen.getByRole("heading", { name: "今日复习" })).toBeInTheDocument();
+
+  await user.click(screen.getByRole("button", { name: "英文纠错" }));
+
+  expect(screen.getByLabelText("英文对话")).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "英文纠错" })).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "单词本" })).toBeInTheDocument();
 });

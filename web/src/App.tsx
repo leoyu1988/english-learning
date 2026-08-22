@@ -1,5 +1,6 @@
 import { useState } from "react";
 
+import { CorrectionPage } from "./features/correction/CorrectionPage";
 import { TranslationPage } from "./features/translation/TranslationPage";
 
 type Page = "translation" | "review" | "correction" | "wordbook";
@@ -41,14 +42,14 @@ export function App() {
         ))}
       </nav>
       <main className="page-content">
-        {page === "translation" ? (
-          <TranslationPage />
-        ) : (
+        {page === "translation" ? <TranslationPage /> : null}
+        {page === "correction" ? <CorrectionPage /> : null}
+        {page === "review" || page === "wordbook" ? (
           <>
             <h2>{headings[page]}</h2>
             <p>这个功能正在准备中。</p>
           </>
-        )}
+        ) : null}
       </main>
     </div>
   );
